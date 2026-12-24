@@ -16,9 +16,12 @@ from backend.db.session import (
     get_db_revision,
 )
 from backend.logging_config import configure_logging, request_id_ctx
+from backend.security.crypto import CryptoService
+from backend.tms.ingestion import NDRIngestionService
 
 logger = logging.getLogger(__name__)
 EXPECTED_MIGRATION_HEAD = "0001_initial_schema"
+MAX_WEBHOOK_BYTES = 256 * 1024
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -31,6 +34,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.settings = cfg
         app.state.engine = engine
         app.state.session_factory = session_factory
+        app.state.crypto = CryptoService(
+            encryption_key=cfg.encryption_key.get_secret_value(),
+            tenant_key_pepper=cfg.tenant_key_pepper.get_secret_value(),
+        )
         try:
             rev = await get_db_revision(engine)
             if rev == EXPECTED_MIGRATION_HEAD:
@@ -102,6 +109,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "migrations": rev,
                 "poller": "enabled" if cfg.enable_poller else "disabled",
             },
+        )
+
+    @app.post("/v1/webhooks/ndr")
+    async def receive_ndr_webhook(request: Request) -> JSONResponse:
+        if cfg.webhook_secret is not None:
+            expected = cfg.webhook_secret.get_secret_value()
+            provided = request.headers.get("X-Webhook-Token", "")
+            if expected and not app.state.crypto.constant_time_equals(provided, expected):
+                return JSONResponse(status_code=401, content={"error": "invalid_webhook_token"})
+
+        raw_body = await request.body()
+        if len(raw_body) > MAX_WEBHOOK_BYTES:
+            return JSONResponse(status_code=413, content={"error": "payload_too_large"})
+
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse(status_code=400, content={"error": "invalid_json"})
+        if not isinstance(payload, dict):
+            return JSONResponse(status_code=400, content={"error": "expected_json_object"})
+
+        async with app.state.session_factory() as session:
+            svc = NDRIngestionService(session, app.state.crypto)
+            is_new, awb = await svc.record_webhook_receipt(payload)
+            await session.commit()
+
+        return JSONResponse(
+            status_code=202,
+            content={"accepted": True, "deduplicated": not is_new, "awb": awb},
         )
 
     return app
