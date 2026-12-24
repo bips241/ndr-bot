@@ -1,0 +1,42 @@
+[project]
+name = "dellivery-ndr-rescue"
+version = "0.2.0"
+description = "Dellivery NDR Rescue — Stage 2 backend and database foundation"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115.6,<1.0",
+    "uvicorn[standard]>=0.32.1,<1.0",
+    "pydantic>=2.10.4,<3.0",
+    "pydantic-settings>=2.7.0,<3.0",
+    "sqlalchemy[asyncio]>=2.0.36,<2.1",
+    "asyncpg>=0.30.0,<1.0",
+    "alembic>=1.14.0,<2.0",
+    "cryptography>=44.0.0,<46.0",
+    "pyyaml>=6.0.2,<7.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.4,<9.0",
+    "pytest-asyncio>=0.25.0,<1.0",
+    "httpx>=0.28.1,<1.0",
+    "ruff>=0.8.4,<1.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008"]

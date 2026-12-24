@@ -1,0 +1,80 @@
+brands:
+  - brand_name: "Bewakoof"
+    tone: "friendly_casual"
+    allowed_actions: ["reattempt", "address_update", "prepaid", "rto"]
+    languages: ["en", "hinglish", "hi", "ta"]
+    default_language: "hinglish"
+    max_reminders: 1
+    ops_contact_label: "Dellivery Support Desk (9 AM–8 PM IST)"
+
+  - brand_name: "The Souled Store"
+    tone: "friendly_casual"
+    allowed_actions: ["reattempt", "address_update", "prepaid", "rto"]
+    languages: ["en", "hinglish", "hi", "ta"]
+    default_language: "hinglish"
+    max_reminders: 1
+    ops_contact_label: "Dellivery Support Desk (9 AM–8 PM IST)"
+
+  - brand_name: "Snitch"
+    tone: "friendly_casual"
+    allowed_actions: ["reattempt", "address_update", "prepaid", "rto"]
+    languages: ["en", "hinglish", "hi", "ta"]
+    default_language: "hinglish"
+    max_reminders: 1
+    ops_contact_label: "Dellivery Support Desk (9 AM–8 PM IST)"
+
+  - brand_name: "boAt"
+    tone: "crisp_modern"
+    allowed_actions: ["reattempt", "address_update", "prepaid", "rto"]
+    languages: ["en", "hinglish", "hi", "ta"]
+    default_language: "en"
+    max_reminders: 1
+    ops_contact_label: "Dellivery Support Desk (9 AM–8 PM IST)"
+
+  - brand_name: "Sugar Cosmetics"
+    tone: "crisp_modern"
+    allowed_actions: ["reattempt", "address_update", "prepaid", "rto"]
+    languages: ["en", "hinglish", "hi", "ta"]
+    default_language: "en"
+    max_reminders: 1
+    ops_contact_label: "Dellivery Support Desk (9 AM–8 PM IST)"
+
+  - brand_name: "Bombay Shaving Co"
+    tone: "crisp_modern"
+    allowed_actions: ["reattempt", "address_update", "prepaid", "rto"]
+    languages: ["en", "hinglish", "hi", "ta"]
+    default_language: "en"
+    max_reminders: 1
+    ops_contact_label: "Dellivery Support Desk (9 AM–8 PM IST)"
+
+  - brand_name: "Wakefit"
+    tone: "warm_trustworthy"
+    allowed_actions: ["reattempt", "address_update", "prepaid", "rto"]
+    languages: ["en", "hinglish", "hi", "ta"]
+    default_language: "en"
+    max_reminders: 1
+    ops_contact_label: "Dellivery Support Desk (9 AM–8 PM IST)"
+
+  - brand_name: "Lenskart Lite"
+    tone: "warm_trustworthy"
+    allowed_actions: ["reattempt", "address_update", "prepaid", "rto"]
+    languages: ["en", "hinglish", "hi", "ta"]
+    default_language: "en"
+    max_reminders: 1
+    ops_contact_label: "Dellivery Support Desk (9 AM–8 PM IST)"
+
+  - brand_name: "Plum"
+    tone: "warm_trustworthy"
+    allowed_actions: ["reattempt", "address_update", "prepaid", "rto"]
+    languages: ["en", "hinglish", "hi", "ta"]
+    default_language: "en"
+    max_reminders: 1
+    ops_contact_label: "Dellivery Support Desk (9 AM–8 PM IST)"
+
+  - brand_name: "Mamaearth"
+    tone: "warm_trustworthy"
+    allowed_actions: ["reattempt", "address_update", "prepaid", "rto"]
+    languages: ["en", "hinglish", "hi", "ta"]
+    default_language: "en"
+    max_reminders: 1
+    ops_contact_label: "Dellivery Support Desk (9 AM–8 PM IST)"
