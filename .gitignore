@@ -1,0 +1,40 @@
+# Environment & secrets (never commit keys)
+.env
+.env.*
+!.env.example
+
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Node / Vite / React
+node_modules/
+frontend/dist/
+.vite/
+*.tsbuildinfo
+
+# Local data, personal notes & archives
+*.zip
+*.sqlite
+*.sqlite3
+*.db
+pilot_pack/
+data/local/
+rank1_winning_guide.md
+
+# Logs & OS / IDE
+*.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
