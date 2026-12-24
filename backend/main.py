@@ -7,7 +7,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
+from backend.agent.orchestrator import ConversationOrchestrator
 from backend.config import Settings, get_settings
 from backend.db.seed import seed_brand_configs
 from backend.db.session import (
@@ -15,13 +17,48 @@ from backend.db.session import (
     create_engine_and_sessionmaker,
     get_db_revision,
 )
+from backend.exceptions import NotFoundError
+from backend.llm.adapter import LLMProvider, MockRuleProvider
+from backend.llm.gemini_provider import GeminiFlashProvider
 from backend.logging_config import configure_logging, request_id_ctx
 from backend.security.crypto import CryptoService
+from backend.tms.client import TMSClientRegistry
+from backend.tms.errors import TMSError
+from backend.tms.executor import ActionExecutor
 from backend.tms.ingestion import NDRIngestionService
 
 logger = logging.getLogger(__name__)
 EXPECTED_MIGRATION_HEAD = "0001_initial_schema"
 MAX_WEBHOOK_BYTES = 256 * 1024
+
+
+class EvalStartRequest(BaseModel):
+    awb: str
+    tms_api_key: str
+
+
+class EvalMessageRequest(BaseModel):
+    text: str
+
+
+def _parse_conv_id(raw: str) -> uuid.UUID | None:
+    cleaned = raw.removeprefix("conv_")
+    try:
+        return uuid.UUID(cleaned)
+    except ValueError:
+        return None
+
+
+def _build_llm_provider(cfg: Settings) -> LLMProvider:
+    if cfg.llm_provider == "gemini" and cfg.gemini_api_key is not None:
+        return GeminiFlashProvider(
+            api_key=cfg.gemini_api_key.get_secret_value(),
+            model=cfg.gemini_model,
+            input_usd_per_m=cfg.gemini_input_usd_per_m,
+            output_usd_per_m=cfg.gemini_output_usd_per_m,
+            usd_to_inr=cfg.usd_to_inr,
+        )
+    return MockRuleProvider()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -34,10 +71,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.settings = cfg
         app.state.engine = engine
         app.state.session_factory = session_factory
-        app.state.crypto = CryptoService(
+        crypto = CryptoService(
             encryption_key=cfg.encryption_key.get_secret_value(),
             tenant_key_pepper=cfg.tenant_key_pepper.get_secret_value(),
         )
+        registry = TMSClientRegistry(
+            base_url=cfg.tms_base_url,
+            crypto=crypto,
+            rpm_limit=cfg.tms_rpm_limit,
+        )
+        executor = ActionExecutor(
+            session_factory=session_factory,
+            crypto=crypto,
+            registry=registry,
+        )
+        llm_provider = _build_llm_provider(cfg)
+        orchestrator = ConversationOrchestrator(
+            session_factory=session_factory,
+            crypto=crypto,
+            registry=registry,
+            executor=executor,
+            llm_provider=llm_provider,
+            reminder_after_minutes=cfg.reminder_after_minutes,
+            escalate_after_minutes=cfg.escalate_after_minutes,
+            disable_auto_writeback=cfg.disable_auto_writeback,
+        )
+        app.state.crypto = crypto
+        app.state.tms_registry = registry
+        app.state.executor = executor
+        app.state.llm_provider = llm_provider
+        app.state.orchestrator = orchestrator
         try:
             rev = await get_db_revision(engine)
             if rev == EXPECTED_MIGRATION_HEAD:
@@ -58,6 +121,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 extra={"structured": {"error_type": type(exc).__name__}},
             )
         yield
+        await registry.close_all()
+        if hasattr(llm_provider, "aclose"):
+            await llm_provider.aclose()
         await engine.dispose()
 
     app = FastAPI(
@@ -138,6 +204,61 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(
             status_code=202,
             content={"accepted": True, "deduplicated": not is_new, "awb": awb},
+        )
+
+    # --- Official Evaluation Endpoints (exact brief contract; env-gated) ---
+    @app.post("/api/eval/conversations")
+    async def eval_start_conversation(body: EvalStartRequest) -> JSONResponse:
+        if not cfg.enable_eval_hooks:
+            return JSONResponse(status_code=404, content={"error": "eval_hooks_disabled"})
+        if not body.awb.strip() or not body.tms_api_key.strip():
+            return JSONResponse(status_code=422, content={"error": "awb_and_key_required"})
+        try:
+            res = await app.state.orchestrator.start_from_awb(
+                awb=body.awb.strip(),
+                tms_api_key=body.tms_api_key.strip(),
+                source="eval",
+            )
+        except NotFoundError as exc:
+            return JSONResponse(status_code=404, content={"error": str(exc)})
+        except TMSError as exc:
+            return JSONResponse(
+                status_code=502,
+                content={"error": exc.error_code or "tms_error"},
+            )
+        return JSONResponse(
+            status_code=200,
+            content={
+                "conversation_id": f"conv_{res.conversation_id}",
+                "messages": [{"text": m} for m in res.messages],
+            },
+        )
+
+    @app.post("/api/eval/conversations/{conversation_id}/messages")
+    async def eval_send_message(conversation_id: str, body: EvalMessageRequest) -> JSONResponse:
+        if not cfg.enable_eval_hooks:
+            return JSONResponse(status_code=404, content={"error": "eval_hooks_disabled"})
+        conv_uuid = _parse_conv_id(conversation_id)
+        if conv_uuid is None:
+            return JSONResponse(status_code=404, content={"error": "conversation_not_found"})
+        try:
+            tenant_id = await app.state.orchestrator.lookup_conversation_tenant(conv_uuid)
+            res = await app.state.orchestrator.handle_customer_message(
+                tenant_id=tenant_id,
+                conversation_id=conv_uuid,
+                text=body.text,
+                channel="eval",
+            )
+        except NotFoundError:
+            return JSONResponse(status_code=404, content={"error": "conversation_not_found"})
+        except TMSError as exc:
+            return JSONResponse(
+                status_code=502,
+                content={"error": exc.error_code or "tms_error"},
+            )
+        return JSONResponse(
+            status_code=200,
+            content={"messages": [{"text": m} for m in res.messages]},
         )
 
     return app
