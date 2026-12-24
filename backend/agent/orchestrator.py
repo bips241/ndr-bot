@@ -183,11 +183,15 @@ class ConversationOrchestrator:
             raise NotFoundError(f"No NDR found for shipment {ship.get('awb', awb)}")
 
         async with self.session_factory() as s:
+            tenant_source = source if source in ("pilot", "eval", "ops") else "pilot"
             tenant = await TenantService(s, self.crypto).get_or_create_by_tms_key(
-                tms_api_key=tms_api_key, source=source
+                tms_api_key=tms_api_key, source=tenant_source
             )
             ingest = NDRIngestionService(s, self.crypto)
-            await ingest.ingest_ndr_payload(tenant_id=tenant.id, ndr=ndr, ingest_source=source)
+            ingest_source = source if source in ("poll", "webhook", "eval") else "poll"
+            await ingest.ingest_ndr_payload(
+                tenant_id=tenant.id, ndr=ndr, ingest_source=ingest_source
+            )
             conv_svc = ConversationStateService(s, self.crypto)
             shipment = await conv_svc.shipments.get_by_awb(tenant.id, awb)
             ndr_row = await conv_svc.ndrs.get_by_ndr_id(tenant.id, ndr["ndr_id"])
@@ -199,11 +203,14 @@ class ConversationOrchestrator:
                 pref_lang if pref_lang in ("en", "hinglish", "hi", "ta") else default_lang
             )
 
+            conv_source = (
+                source if source in ("eval", "web", "poll", "webhook", "voice_sim") else "poll"
+            )
             conv = await conv_svc.start_conversation(
                 tenant_id=tenant.id,
                 shipment=shipment,
                 ndr=ndr_row,
-                source=source,
+                source=conv_source,
                 language=lang,
             )
             opening_spec = ReplySpec(

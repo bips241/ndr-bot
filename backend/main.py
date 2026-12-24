@@ -4,12 +4,15 @@ import logging
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.agent.orchestrator import ConversationOrchestrator
+from backend.api.ops import router as ops_router
 from backend.config import Settings, get_settings
 from backend.db.seed import seed_brand_configs
 from backend.db.session import (
@@ -260,6 +263,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status_code=200,
             content={"messages": [{"text": m} for m in res.messages]},
         )
+
+    app.include_router(ops_router)
+
+    # Serve built React/Vite Ops Console from same origin when frontend/dist exists
+    dist_dir = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+    if dist_dir.is_dir():
+        assets_dir = dist_dir / "assets"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+        @app.get("/{full_path:path}")
+        async def serve_spa(full_path: str):
+            if full_path.startswith(("api/", "v1/", "health", "ready")):
+                return JSONResponse(status_code=404, content={"error": "not_found"})
+            candidate = (dist_dir / full_path).resolve()
+            if (
+                full_path
+                and candidate.is_file()
+                and str(candidate).startswith(str(dist_dir.resolve()))
+            ):
+                return FileResponse(str(candidate))
+            return FileResponse(str(dist_dir / "index.html"))
 
     return app
 
