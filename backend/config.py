@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     app_env: Literal["dev", "prod", "test"] = "dev"
     port: int = Field(default=8000, ge=1, le=65535)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    cors_allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     # Database
     database_url: SecretStr
@@ -49,7 +50,7 @@ class Settings(BaseSettings):
     # LLM adapter
     llm_provider: Literal["mock", "gemini", "openai"] = "mock"
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_input_usd_per_m: float = Field(default=0.0, ge=0.0)
     gemini_output_usd_per_m: float = Field(default=0.0, ge=0.0)
     usd_to_inr: float = Field(default=85.0, gt=0.0)
@@ -62,8 +63,10 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_secrets(self) -> "Settings":
         db_url = self.database_url.get_secret_value().strip()
-        if not db_url.startswith(("postgresql+asyncpg://", "postgresql://")):
-            raise ValueError("DATABASE_URL must use postgresql+asyncpg:// or postgresql://")
+        if not db_url.startswith(("postgresql+asyncpg://", "postgresql://", "postgres://")):
+            raise ValueError(
+                "DATABASE_URL must use postgresql+asyncpg://, postgresql://, or postgres://"
+            )
 
         enc_raw = self.encryption_key.get_secret_value().strip()
         if not enc_raw:

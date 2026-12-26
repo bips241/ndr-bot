@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+frontend/node_modules
+frontend/dist
+*.zip
+*.log
+.DS_Store
+rank1_winning_guide.md

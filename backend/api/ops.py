@@ -811,6 +811,18 @@ async def trigger_ndr_sync(
     return stats
 
 
+@router.get("/eval-summary")
+async def get_eval_summary(_: OpsPrincipal = Depends(_get_principal)) -> dict[str, Any]:
+    """Return latest reproducible G1 eval harness summary JSON if generated."""
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent.parent.parent / "docs" / "eval_summary.json"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="eval_summary_not_generated")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 @router.get("/whoami")
 async def whoami(principal: OpsPrincipal = Depends(_get_principal)) -> dict[str, str]:
     return {"role": principal.role}

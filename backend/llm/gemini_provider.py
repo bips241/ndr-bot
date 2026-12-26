@@ -32,11 +32,11 @@ class GeminiFlashProvider:
         self,
         *,
         api_key: str,
-        model: str = "gemini-2.5-flash",
+        model: str = "gemini-4-hydrogen",
         input_usd_per_m: float = 0.0,
         output_usd_per_m: float = 0.0,
         usd_to_inr: float = 85.0,
-        timeout: float = 10.0,
+        timeout: float = 15.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._api_key = api_key.strip()
@@ -51,7 +51,10 @@ class GeminiFlashProvider:
 
     def _compute_usage(self, meta: dict, latency_ms: int) -> LLMUsage:
         in_tok = int(meta.get("promptTokenCount") or 0)
-        out_tok = int(meta.get("candidatesTokenCount") or 0)
+        cand_tok = int(meta.get("candidatesTokenCount") or 0)
+        thought_tok = int(meta.get("thoughtsTokenCount") or 0)
+        # Bill reasoning/thought tokens alongside candidate output tokens for accurate cost.
+        out_tok = cand_tok + thought_tok
         usd = (
             (Decimal(in_tok) * Decimal(str(self.input_usd_per_m)))
             + (Decimal(out_tok) * Decimal(str(self.output_usd_per_m)))
@@ -68,9 +71,12 @@ class GeminiFlashProvider:
         )
 
     async def extract(self, request: ExtractionRequest) -> tuple[ExtractionResult, LLMUsage]:
+        import asyncio
+
         url = f"{GEMINI_API_BASE}/{self.model}:generateContent"
+        weekday = request.today_ist.strftime("%A")
         prompt = (
-            f"Reference IST date: {request.today_ist.isoformat()}\n"
+            f"Reference IST date: {request.today_ist.isoformat()} ({weekday})\n"
             f"Reason code: {request.reason_code}\n"
             f"Current state: {request.current_state}\n"
             f"Active language: {request.active_language}\n"
@@ -87,11 +93,18 @@ class GeminiFlashProvider:
             },
         }
         t0 = time.monotonic()
-        resp = await self._client.post(
-            url,
-            headers={"x-goog-api-key": self._api_key, "Content-Type": "application/json"},
-            json=body,
-        )
+        resp: httpx.Response | None = None
+        for attempt in range(2):
+            resp = await self._client.post(
+                url,
+                headers={"x-goog-api-key": self._api_key, "Content-Type": "application/json"},
+                json=body,
+            )
+            if resp.status_code in (429, 503) and attempt == 0:
+                await asyncio.sleep(0.8)
+                continue
+            break
+        assert resp is not None
         latency_ms = int((time.monotonic() - t0) * 1000)
         resp.raise_for_status()
         data = resp.json()

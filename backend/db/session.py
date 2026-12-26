@@ -14,7 +14,9 @@ from backend.config import Settings
 
 
 def normalize_async_db_url(raw_url: str) -> str:
-    """Ensure SQLAlchemy uses asyncpg driver."""
+    """Ensure SQLAlchemy uses asyncpg driver (handles Render's postgres:// scheme)."""
+    if raw_url.startswith("postgres://"):
+        return raw_url.replace("postgres://", "postgresql+asyncpg://", 1)
     if raw_url.startswith("postgresql://"):
         return raw_url.replace("postgresql://", "postgresql+asyncpg://", 1)
     return raw_url
@@ -43,9 +45,7 @@ async def check_db_connection(engine: AsyncEngine) -> bool:
 
 async def get_db_revision(engine: AsyncEngine) -> str | None:
     async with engine.connect() as conn:
-        exists = await conn.execute(
-            text("SELECT to_regclass('public.alembic_version')")
-        )
+        exists = await conn.execute(text("SELECT to_regclass('public.alembic_version')"))
         if exists.scalar() is None:
             return None
         rev = await conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1"))

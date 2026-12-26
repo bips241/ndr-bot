@@ -123,7 +123,7 @@ def test_pii_redaction_filter_scrubs_all_sensitive_patterns() -> None:
     try:
         raw = (
             "Calling Kavya Sharma at +91 9876543210, addr Flat 302 Shanti, "
-            "email kavya@upi, key tms_42905212ffe3ec027ee5c1631cb2c62b, "
+            "email kavya@upi, key tms_abcdef0123456789abcdef01234567, "
             "header Bearer secret_tok_xyz"
         )
         scrubbed = redact_text(raw)
@@ -131,7 +131,7 @@ def test_pii_redaction_filter_scrubs_all_sensitive_patterns() -> None:
         assert "9876543210" not in scrubbed
         assert "Flat 302 Shanti" not in scrubbed
         assert "kavya@upi" not in scrubbed
-        assert "tms_42905212" not in scrubbed
+        assert "tms_abcdef01" not in scrubbed
         assert "secret_tok_xyz" not in scrubbed
 
         rec = logging.LogRecord("test", logging.INFO, __file__, 1, raw, (), None)

@@ -1,0 +1,68 @@
+databases:
+  - name: ndr-rescue-db
+    databaseName: ndr_rescue
+    user: ndr_user
+    postgresMajorVersion: "16"
+    plan: free
+
+services:
+  - type: web
+    name: dellivery-ndr-rescue-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: prod
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ndr-rescue-db
+          property: connectionString
+      - key: TMS_BASE_URL
+        value: https://d2fx6o52qv8n2b.cloudfront.net
+      - key: TMS_RPM_LIMIT
+        value: "26"
+      - key: POLLER_RPM_LIMIT
+        value: "10"
+      - key: ENABLE_EVAL_HOOKS
+        value: "true"
+      - key: ENABLE_DEMO_HELPERS
+        value: "false"
+      - key: ENABLE_BACKGROUND_TASKS
+        value: "false"
+      - key: ENABLE_POLLER
+        value: "false"
+      - key: DISABLE_AUTO_WRITEBACK
+        value: "false"
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_INPUT_USD_PER_M
+        value: "0"
+      - key: GEMINI_OUTPUT_USD_PER_M
+        value: "0"
+      - key: USD_TO_INR
+        value: "85"
+      - key: MSG_COST_INR
+        value: "0"
+      - key: TENANT_KEY_PEPPER
+        generateValue: true
+      - key: OPS_API_KEY
+        generateValue: true
+      - key: OPS_ADMIN_KEY
+        generateValue: true
+      # Set these manually in Render Dashboard (sync: false keeps secrets out of git):
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: DEFAULT_TMS_API_KEY
+        sync: false
+      - key: WEBHOOK_SECRET
+        sync: false

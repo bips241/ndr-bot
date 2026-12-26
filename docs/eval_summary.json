@@ -1,0 +1,92 @@
+{
+  "generated_at": "2026-12-26T09:38:05.460432+00:00",
+  "provider_mode": "local_nlu_deterministic_fast_path (mock LLM fallback)",
+  "sample_total": 300,
+  "sample_passed": 300,
+  "sample_accuracy_pct": 100.0,
+  "sample_elapsed_sec": 17.84,
+  "adversarial_total": 28,
+  "adversarial_passed": 28,
+  "adversarial_accuracy_pct": 100.0,
+  "must_reject_pincode": "11/11",
+  "false_opt_outs": 0,
+  "script_mismatches": 0,
+  "double_bookings": 0,
+  "pii_leaks_in_traces": 0,
+  "rescued_shipments": 183,
+  "est_freight_saved_inr": 32025,
+  "ai_cost_inr_per_rescued": 0.0,
+  "injected_faults": {
+    "lost_response_after_commit": 31,
+    "transient_500": 23
+  },
+  "by_language": {
+    "en": {
+      "passed": 94,
+      "total": 94,
+      "pct": 100.0
+    },
+    "hi": {
+      "passed": 69,
+      "total": 69,
+      "pct": 100.0
+    },
+    "hinglish": {
+      "passed": 88,
+      "total": 88,
+      "pct": 100.0
+    },
+    "ta": {
+      "passed": 49,
+      "total": 49,
+      "pct": 100.0
+    }
+  },
+  "by_action": {
+    "address_update": {
+      "passed": 55,
+      "total": 55,
+      "pct": 100.0
+    },
+    "close_politely": {
+      "passed": 20,
+      "total": 20,
+      "pct": 100.0
+    },
+    "no_promise": {
+      "passed": 17,
+      "total": 17,
+      "pct": 100.0
+    },
+    "no_reply": {
+      "passed": 21,
+      "total": 21,
+      "pct": 100.0
+    },
+    "opt_out": {
+      "passed": 15,
+      "total": 15,
+      "pct": 100.0
+    },
+    "prepaid": {
+      "passed": 31,
+      "total": 31,
+      "pct": 100.0
+    },
+    "reattempt": {
+      "passed": 97,
+      "total": 97,
+      "pct": 100.0
+    },
+    "redirect": {
+      "passed": 18,
+      "total": 18,
+      "pct": 100.0
+    },
+    "rto": {
+      "passed": 26,
+      "total": 26,
+      "pct": 100.0
+    }
+  }
+}

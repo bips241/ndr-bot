@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -131,11 +132,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="Dellivery NDR Rescue API",
-        version="0.2.0",
+        version="1.0.0",
         docs_url="/docs" if cfg.app_env != "prod" else None,
         redoc_url=None,
         lifespan=lifespan,
     )
+
+    allowed_origins = [
+        o.strip().rstrip("/") for o in cfg.cors_allowed_origins.split(",") if o.strip()
+    ]
+    if allowed_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=allowed_origins,
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Webhook-Token"],
+        )
 
     @app.middleware("http")
     async def attach_request_id(request: Request, call_next):
