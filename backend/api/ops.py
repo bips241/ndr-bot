@@ -93,6 +93,20 @@ class ManualActionRequest(BaseModel):
     action: Literal["reattempt", "address_update", "prepaid", "rto", "opt_out"]
     payload: dict[str, Any] = Field(default_factory=dict)
     operator: str = Field(min_length=1, max_length=100)
+
+
+class VoiceCallStartRequest(BaseModel):
+    operator: str = Field(default="operator", min_length=1, max_length=100)
+
+
+class VoiceCallTurnRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    operator: str = Field(default="operator", min_length=1, max_length=100)
+
+
+class VoiceCallEndRequest(BaseModel):
+    operator: str = Field(default="operator", min_length=1, max_length=100)
+    reason: str = Field(default="completed", min_length=1, max_length=100)
     reason: str = Field(min_length=2, max_length=500)
 
 
@@ -887,6 +901,96 @@ async def start_conversation_for_awb(
         "conversation_id": f"conv_{res.conversation_id}",
         "state": res.state,
         "messages": [{"text": m} for m in res.messages],
+    }
+
+
+@router.post("/conversations/{conversation_id}/voice-call/start")
+async def start_voice_call(
+    conversation_id: str,
+    body: VoiceCallStartRequest,
+    request: Request,
+    _: OpsPrincipal = Depends(_get_principal),
+) -> dict[str, Any]:
+    """Start a browser STT/TTS outbound voice simulator session for a non-responder."""
+    conv_uuid = _parse_conv_uuid(conversation_id)
+    orch = request.app.state.orchestrator
+    try:
+        tid = await orch.lookup_conversation_tenant(conv_uuid)
+        res, sess = await orch.start_outbound_voice_call(
+            tenant_id=tid, conversation_id=conv_uuid, operator=body.operator
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except OptedOutError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ConcurrentActionConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    async with request.app.state.session_factory() as s:
+        conv = await s.get(Conversation, conv_uuid)
+        lang = conv.language if conv else "en"
+    return {
+        "conversation_id": f"conv_{res.conversation_id}",
+        "call_id": sess.call_id,
+        "provider": sess.provider,
+        "language": lang,
+        "bcp47_lang": sess.bcp47_lang,
+        "state": res.state,
+        "messages": [{"text": m} for m in res.messages],
+    }
+
+
+@router.post("/conversations/{conversation_id}/voice-call/turn")
+async def voice_call_turn(
+    conversation_id: str,
+    body: VoiceCallTurnRequest,
+    request: Request,
+    _: OpsPrincipal = Depends(_get_principal),
+) -> dict[str, Any]:
+    """Route one transcribed voice utterance through the production orchestrator."""
+    conv_uuid = _parse_conv_uuid(conversation_id)
+    orch = request.app.state.orchestrator
+    try:
+        tid = await orch.lookup_conversation_tenant(conv_uuid)
+        res = await orch.handle_customer_message(
+            tenant_id=tid,
+            conversation_id=conv_uuid,
+            text=body.text,
+            channel="voice_sim",
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {
+        "conversation_id": f"conv_{res.conversation_id}",
+        "state": res.state,
+        "outcome": res.outcome,
+        "messages": [{"text": m} for m in res.messages],
+    }
+
+
+@router.post("/conversations/{conversation_id}/voice-call/end")
+async def end_voice_call(
+    conversation_id: str,
+    body: VoiceCallEndRequest,
+    request: Request,
+    _: OpsPrincipal = Depends(_get_principal),
+) -> dict[str, Any]:
+    """Log completion of an outbound voice simulator call on the timeline."""
+    conv_uuid = _parse_conv_uuid(conversation_id)
+    orch = request.app.state.orchestrator
+    try:
+        tid = await orch.lookup_conversation_tenant(conv_uuid)
+        res = await orch.end_outbound_voice_call(
+            tenant_id=tid,
+            conversation_id=conv_uuid,
+            operator=body.operator,
+            reason=body.reason,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {
+        "conversation_id": f"conv_{res.conversation_id}",
+        "state": res.state,
+        "outcome": res.outcome,
     }
 
 

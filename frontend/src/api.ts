@@ -125,6 +125,38 @@ export const opsApi = {
   simulateTimeout: (token: string, id: string) =>
     req(`/api/ops/conversations/${id}/simulate-timeout`, token, { method: 'POST' }),
 
+  startVoiceCall: (token: string, id: string, operator: string) =>
+    req<{
+      conversation_id: string;
+      call_id: string;
+      provider: string;
+      language: string;
+      bcp47_lang: string;
+      state: string;
+      messages: Array<{ text: string }>;
+    }>(`/api/ops/conversations/${id}/voice-call/start`, token, {
+      method: 'POST',
+      body: JSON.stringify({ operator }),
+    }),
+
+  sendVoiceTurn: (token: string, id: string, text: string, operator: string) =>
+    req<{
+      conversation_id: string;
+      state: string;
+      outcome: string | null;
+      messages: Array<{ text: string }>;
+    }>(`/api/ops/conversations/${id}/voice-call/turn`, token, {
+      method: 'POST',
+      body: JSON.stringify({ text, operator }),
+    }),
+
+  endVoiceCall: (token: string, id: string, operator: string, reason: string) =>
+    req<{ conversation_id: string; state: string; outcome: string | null }>(
+      `/api/ops/conversations/${id}/voice-call/end`,
+      token,
+      { method: 'POST', body: JSON.stringify({ operator, reason }) }
+    ),
+
   manualAction: (
     token: string,
     id: string,

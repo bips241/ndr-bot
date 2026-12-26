@@ -46,6 +46,7 @@ from backend.tms.errors import TMSNotFoundError
 from backend.tms.executor import ActionExecutor
 from backend.tms.ingestion import NDRIngestionService
 from backend.tms.pincode_service import PincodeService
+from backend.voice.adapter import BrowserVoiceSimulatorProvider, VoiceCallSession, VoiceProvider
 
 logger = logging.getLogger(__name__)
 DEFAULT_OPS_CONTACT = "Dellivery Support Desk (9 AM–8 PM IST)"
@@ -71,6 +72,7 @@ class ConversationOrchestrator:
         registry: TMSClientRegistry,
         executor: ActionExecutor,
         llm_provider: LLMProvider | None = None,
+        voice_provider: VoiceProvider | None = None,
         reminder_after_minutes: int = 30,
         escalate_after_minutes: int = 60,
         disable_auto_writeback: bool = False,
@@ -80,6 +82,7 @@ class ConversationOrchestrator:
         self.registry = registry
         self.executor = executor
         self.llm = llm_provider or MockRuleProvider()
+        self.voice = voice_provider or BrowserVoiceSimulatorProvider()
         self.reminder_after_minutes = reminder_after_minutes
         self.escalate_after_minutes = escalate_after_minutes
         self.disable_auto_writeback = disable_auto_writeback
@@ -1225,6 +1228,122 @@ class ConversationOrchestrator:
                 state="ESCALATED_NO_REPLY",
                 messages=[],
                 outcome="escalated_no_reply",
+            )
+
+    async def start_outbound_voice_call(
+        self,
+        *,
+        tenant_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        operator: str = "system",
+    ) -> tuple[TurnResponse, VoiceCallSession]:
+        """Initiate an outbound voice call (simulator or PSTN) for a non-responding customer."""
+        async with self.session_factory() as s:
+            conv_svc = ConversationStateService(s, self.crypto)
+            conv = await conv_svc.get_conversation(tenant_id, conversation_id)
+            shipment = await conv_svc.shipments.get_for_update(tenant_id, conv.shipment_id)
+            assert shipment is not None
+
+            if (
+                shipment.opted_out
+                or shipment.opt_out_requested_at is not None
+                or conv.state == "OPTED_OUT"
+            ):
+                raise OptedOutError("Customer has opted out; outbound voice call blocked")
+            if conv.human_takeover or conv.state == "HUMAN_TAKEOVER":
+                raise ConcurrentActionConflictError(
+                    "Conversation is under human takeover; resume automation first"
+                )
+            if conv.state not in ("ESCALATED_NO_REPLY", "REMINDER_SENT"):
+                raise ConcurrentActionConflictError(
+                    f"Voice call is only available for non-responders (current state: {conv.state})"
+                )
+
+            tone, _, _, ops = await self._load_brand(s, conv.brand_name)
+            lang: LanguageCode = conv.language  # type: ignore[assignment]
+            greeting = render_template(
+                lang,
+                tone,
+                ReplySpec(
+                    action_type="voice_opening",
+                    facts={"brand": conv.brand_name, "awb": shipment.awb},
+                    ops_contact_label=ops,
+                ),
+            )
+            greeting, _ = self._guard_reply(greeting, lang, tone, ops)
+            session_info = self.voice.start_session(lang=lang, greeting_text=greeting)
+
+            conv.state = conv.previous_state or "COLLECTING"
+            conv.previous_state = None
+            conv.outcome = None
+            conv.next_reminder_at = None
+
+            await conv_svc.append_message(
+                tenant_id=tenant_id,
+                conversation_id=conv.id,
+                role="agent",
+                raw_text=greeting,
+                masked_text=greeting,
+                channel="voice_sim",
+                language=lang,
+            )
+            await conv_svc.timeline.record(
+                tenant_id=tenant_id,
+                shipment_id=shipment.id,
+                conversation_id=conv.id,
+                awb=shipment.awb,
+                event_type="VOICE_CALL_STARTED",
+                source="ops",
+                actor=f"operator:{operator}",
+                detail=f"Outbound voice call started ({self.voice.provider_name}, lang={lang})",
+                metadata={
+                    "call_id": session_info.call_id,
+                    "provider": session_info.provider,
+                    "bcp47_lang": session_info.bcp47_lang,
+                },
+            )
+            await s.commit()
+            return (
+                TurnResponse(
+                    conversation_id=conv.id,
+                    state=conv.state,
+                    messages=[greeting],
+                    outcome=conv.outcome,
+                ),
+                session_info,
+            )
+
+    async def end_outbound_voice_call(
+        self,
+        *,
+        tenant_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        operator: str = "system",
+        reason: str = "completed",
+    ) -> TurnResponse:
+        """Record completion of an outbound voice call on the shipment timeline."""
+        async with self.session_factory() as s:
+            conv_svc = ConversationStateService(s, self.crypto)
+            conv = await conv_svc.get_conversation(tenant_id, conversation_id)
+            shipment = await conv_svc.shipments.get_for_update(tenant_id, conv.shipment_id)
+            assert shipment is not None
+            await conv_svc.timeline.record(
+                tenant_id=tenant_id,
+                shipment_id=shipment.id,
+                conversation_id=conv.id,
+                awb=shipment.awb,
+                event_type="VOICE_CALL_ENDED",
+                source="ops",
+                actor=f"operator:{operator}",
+                detail=f"Outbound voice call ended ({reason}, state={conv.state})",
+                metadata={"reason": reason, "final_state": conv.state},
+            )
+            await s.commit()
+            return TurnResponse(
+                conversation_id=conv.id,
+                state=conv.state,
+                messages=[],
+                outcome=conv.outcome,
             )
 
     async def lookup_conversation_tenant(self, conversation_id: uuid.UUID) -> uuid.UUID:

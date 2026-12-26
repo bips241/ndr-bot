@@ -105,6 +105,32 @@ def render_template(lang: LanguageCode, tone: BrandTone, spec: ReplySpec) -> str
     if t == "opening":
         return _render_opening(lang, tone, f)
 
+    if t == "voice_opening":
+        brand = str(f.get("brand") or "Dellivery")
+        awb = str(f.get("awb") or "")
+        return {
+            "en": (
+                f"Hello, this is an automated delivery follow-up call from Dellivery about your "
+                f"{brand} order {awb}. We couldn't reach you on chat earlier. Would you like to "
+                f"reschedule delivery, update your address, pay online, or cancel this order?"
+            ),
+            "hinglish": (
+                f"Namaste, main Dellivery se aapke {brand} order {awb} ke baare mein call kar "
+                f"raha hoon. Chat par reply nahi mila tha. Kya aap delivery reschedule karna "
+                f"chahte hain, address update karna hai, online pay karna hai, ya order cancel karna hai?"
+            ),
+            "hi": (
+                f"नमस्ते, मैं Dellivery से आपके {brand} ऑर्डर {awb} के बारे में कॉल कर रहा हूँ। "
+                f"चैट पर आपका जवाब नहीं मिल पाया। क्या आप डिलीवरी का नया समय चुनना, पता सुधारना, "
+                f"ऑनलाइन भुगतान करना, या ऑर्डर रद्द करना चाहेंगे?"
+            ),
+            "ta": (
+                f"வணக்கம், இது உங்கள் {brand} ஆர்டர் {awb} குறித்து Dellivery வழங்கும் தானியங்கி அழைப்பு. "
+                f"முன்பு சாட்டில் பதில் கிடைக்கவில்லை. டெலிவரியை மீண்டும் திட்டமிட, முகவரியை மாற்ற, "
+                f"ஆன்லைனில் செலுத்த அல்லது ஆர்டரை ரத்து செய்ய விரும்புகிறீர்களா?"
+            ),
+        }[lang]
+
     if t == "opt_out_confirmed":
         return {
             "en": "You have been opted out. We will not send you any more automated messages regarding this shipment.",

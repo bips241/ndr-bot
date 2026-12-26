@@ -59,6 +59,7 @@ class ExtractionResult(BaseModel):
 class ReplySpec(BaseModel):
     action_type: Literal[
         "opening",
+        "voice_opening",
         "ask_missing",
         "reject_pincode",
         "reject_date",

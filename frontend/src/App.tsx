@@ -9,6 +9,7 @@ import {
   Eye,
   Hand,
   LogOut,
+  PhoneCall,
   Play,
   RefreshCw,
   Search,
@@ -22,6 +23,7 @@ import { BrandsView } from './components/BrandsView';
 import { ManualActionPanel } from './components/ManualActionPanel';
 import { MetricsBar } from './components/MetricsBar';
 import { shortReason, stateBadgeClass, writeStatusClass } from './components/StatusBadge';
+import { VoiceSimulatorModal } from './components/VoiceSimulatorModal';
 import type {
   BrandConfigItem,
   ConversationDetail,
@@ -89,6 +91,15 @@ export default function App() {
   const [revealReason, setRevealReason] = useState('');
   const [revealedPII, setRevealedPII] = useState<RevealedPII | null>(null);
   const [showTraces, setShowTraces] = useState(false);
+  const [voiceSession, setVoiceSession] = useState<{
+    conversationId: string;
+    awb: string;
+    callId: string;
+    bcp47Lang: string;
+    language: string;
+    initialState: string;
+    initialGreeting: string;
+  } | null>(null);
 
   const handleAuthError = useCallback((err: unknown) => {
     if (err instanceof ApiError && err.status === 401) {
@@ -338,6 +349,33 @@ export default function App() {
         setActionNotice({
           kind: 'err',
           text: err instanceof Error ? err.message : 'Timeout simulation unavailable',
+        });
+      }
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleStartVoiceCall = async () => {
+    if (!detail) return;
+    setActionBusy(true);
+    setActionNotice(null);
+    try {
+      const res = await opsApi.startVoiceCall(token, detail.conversation_id, operatorName);
+      setVoiceSession({
+        conversationId: detail.conversation_id,
+        awb: detail.awb,
+        callId: res.call_id,
+        bcp47Lang: res.bcp47_lang,
+        language: res.language,
+        initialState: res.state,
+        initialGreeting: res.messages.map((m) => m.text).join(' '),
+      });
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        setActionNotice({
+          kind: 'err',
+          text: err instanceof Error ? err.message : 'Could not start voice call',
         });
       }
     } finally {
@@ -833,6 +871,18 @@ export default function App() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5">
+                    {!detail.human_takeover &&
+                      !detail.shipment.opted_out &&
+                      ['ESCALATED_NO_REPLY', 'REMINDER_SENT'].includes(detail.state) && (
+                        <button
+                          disabled={actionBusy}
+                          onClick={handleStartVoiceCall}
+                          className="px-2.5 py-1.5 text-xs font-semibold rounded bg-amber-600 text-white hover:bg-amber-700 flex items-center gap-1"
+                          title="Launch outbound voice simulator (Web Speech STT/TTS) for non-responder"
+                        >
+                          <PhoneCall className="w-3.5 h-3.5" /> Voice Call
+                        </button>
+                      )}
                     {!detail.human_takeover && !detail.shipment.opted_out && (
                       <button
                         disabled={actionBusy}
@@ -896,9 +946,16 @@ export default function App() {
                               : 'bg-emerald-50 border-emerald-200 text-slate-900'
                           }`}
                         >
-                          <div className="text-[10px] font-semibold opacity-75 mb-0.5 uppercase">
-                            {isCust ? 'Customer' : isHuman ? 'Human Operator' : 'AI Agent'} · #
-                            {m.turn_no}
+                          <div className="text-[10px] font-semibold opacity-75 mb-0.5 uppercase flex items-center gap-1.5">
+                            <span>
+                              {isCust ? 'Customer' : isHuman ? 'Human Operator' : 'AI Agent'} · #
+                              {m.turn_no}
+                            </span>
+                            {m.channel === 'voice_sim' && (
+                              <span className="px-1 py-0 rounded bg-amber-200 text-amber-900 text-[9px] font-bold">
+                                VOICE
+                              </span>
+                            )}
                           </div>
                           <div className="whitespace-pre-wrap leading-relaxed">{m.text}</div>
                         </div>
@@ -1166,6 +1223,25 @@ export default function App() {
             )}
           </aside>
         </main>
+      )}
+
+      {voiceSession && (
+        <VoiceSimulatorModal
+          token={token}
+          conversationId={voiceSession.conversationId}
+          awb={voiceSession.awb}
+          operatorName={operatorName}
+          initialCallId={voiceSession.callId}
+          bcp47Lang={voiceSession.bcp47Lang}
+          language={voiceSession.language}
+          initialState={voiceSession.initialState}
+          initialGreeting={voiceSession.initialGreeting}
+          onClose={() => {
+            const cid = voiceSession.conversationId;
+            setVoiceSession(null);
+            void Promise.all([refreshDetail(cid), refreshQueue()]);
+          }}
+        />
       )}
     </div>
   );
