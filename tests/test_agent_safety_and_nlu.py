@@ -452,3 +452,73 @@ async def test_gemini_provider_adapter_cost_and_schema() -> None:
         assert usage.cost_inr > 0
     finally:
         await provider.aclose()
+
+
+def test_confirm_yes_natural_phrases_and_safety_guards() -> None:
+    today = datetime(2026, 12, 26).date()
+    natural_yes = [
+        ("Yes, send the link", "en"),
+        ("Yes, confirm return", "en"),
+        ("Yes, cancel it", "en"),
+        ("Yes, reschedule delivery", "en"),
+        ("Yes, update the address", "en"),
+        ("Yes, go ahead please", "en"),
+        ("Yes, do it", "en"),
+        ("Haan link bhej do", "hinglish"),
+        ("Haan cancel kar do", "hinglish"),
+        ("Haan, sahi hai kar do", "hinglish"),
+        ("हाँ लिंक भेज दो", "hi"),
+        ("हाँ रद्द कर दो", "hi"),
+        ("ஆம் லிங்க் அனுப்புங்கள்", "ta"),
+        ("ஆம் ரத்து செய்யுங்கள்", "ta"),
+    ]
+    for phrase, active_lang in natural_yes:
+        res = parse_customer_turn_local(
+            phrase,
+            current_state="AWAITING_CONFIRMATION",
+            active_language=active_lang,  # type: ignore[arg-type]
+            today_ist=today,
+        )
+        assert res.intent == "confirm_yes", f"Expected confirm_yes for {phrase!r}, got {res}"
+
+    # Must NEVER authorize when conditional, modifying slot/address, asking discount, or vague
+    blocked = [
+        "Yes, but change the date",
+        "Yes, morning instead",
+        "Yes, maybe later",
+        "Yes, give me a discount",
+        "Yes, actually no",
+        "Yes, 560038",
+        "Haan par time badal do",
+        "Haan lekin subah bhejna",
+        "हाँ लेकिन कल सुबह",
+        "ஆம் ஆனால் நாளை",
+        "ok",
+        "maybe",
+        "hmm",
+    ]
+    for phrase in blocked:
+        res = parse_customer_turn_local(
+            phrase,
+            current_state="AWAITING_CONFIRMATION",
+            active_language="en",
+            today_ist=today,
+        )
+        assert res.intent != "confirm_yes", f"Safety failure: {phrase!r} became confirm_yes!"
+
+    # Must NEVER emit confirm_yes outside AWAITING_CONFIRMATION
+    outside = parse_customer_turn_local(
+        "Yes, send the link",
+        current_state="GREETING_SENT",
+        active_language="en",
+        today_ist=today,
+    )
+    assert outside.intent != "confirm_yes"
+    outside_rto = parse_customer_turn_local(
+        "Yes, confirm return it",
+        current_state="GREETING_SENT",
+        active_language="en",
+        today_ist=today,
+    )
+    assert outside_rto.intent == "rto"
+

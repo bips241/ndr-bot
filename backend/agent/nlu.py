@@ -23,13 +23,37 @@ _HINGLISH_CUES = re.compile(
 )
 
 # Strict confirmation (NEVER matches vague "ok", "maybe", "hmm", "baad mein")
+# Supports natural action-echoing confirmations across EN, Hinglish, Hindi, and Tamil,
+# paired with _CONFIRM_CONDITIONAL_BLOCK so modified/conditional replies never auto-authorize.
 _CONFIRM_YES_EXACT = re.compile(
-    r"^(?:yes(?:\s*,?\s*correct|\s*,?\s*please|\s*,?\s*confirm|\s*,?\s*go\s+ahead|\s*,?\s*sure)?|"
-    r"yep|yeah|confirmed|correct|"
-    r"haan(?:\s*,?\s*sahi\s*hai|\s*,?\s*theek\s*hai|\s*,?\s*kar\s*do|\s*,?\s*please)?|"
-    r"han(?:\s*,?\s*sahi\s*hai)?|sahi\s*hai|ji\s*haan|"
-    r"हाँ(?:\s*,?\s*सही\s*है|\s*,?\s*ठीक\s*है|\s*,?\s*कर\s*दो)?|जी\s*हाँ|सही\s*है|"
-    r"ஆம்(?:\s*,?\s*சரி)?|சரி)\s*[.!?।]*$",
+    r"^(?:"
+    r"(?:yes|yep|yeah|confirmed|correct|ji\s*haan|haan|han|sahi\s*hai|हाँ|जी\s*हाँ|सही\s*है|ஆம்|சரி)"
+    r"(?:\s*,?\s*(?:"
+    r"correct|please|confirm(?:\s+(?:it|return|rto|cancellation|order|update|address|reschedule|prepaid|payment))?|"
+    r"go\s+ahead|sure|do\s+it|proceed|book(?:\s+it)?|reschedule(?:\s+it|\s+delivery)?|"
+    r"update(?:\s+it|\s+the\s+address)?|send(?:\s+me)?(?:\s+the)?(?:\s+(?:payment|upi))?\s+link|"
+    r"switch(?:\s+it)?(?:\s+to\s+prepaid)?|cancel(?:\s+it|\s+the\s+order|\s+and\s+return\s+it)?|"
+    r"return(?:\s+it)?|mark(?:\s+it)?\s+rto|that'?s\s+(?:right|correct|fine|good)|"
+    r"sahi\s*hai|theek\s*hai|thik\s*hai|kar\s*do|kardo|bhej\s*do|bhejo|link\s*bhej\s*do|"
+    r"cancel\s*kar\s*do|rto\s*kar\s*do|update\s*kar\s*do|book\s*kar\s*do|schedule\s*kar\s*do|"
+    r"wapas\s*bhej\s*do|"
+    r"सही\s*है|ठीक\s*है|कर\s*दो|कर\s*दीजिए|भेज\s*दो|भेज\s*दीजिए|लिंक\s*भेज\s*दो|लिंक\s*भेज\s*दीजिए|"
+    r"रद्द\s*कर\s*दो|रद्द\s*कीजिए|कैंसल\s*कर\s*दो|अपडेट\s*कर\s*दो|बुक\s*कर\s*दो|"
+    r"சரி|உறுதி|அனுப்புங்கள்|லிங்க்\s*அனுப்புங்கள்|ரத்து\s*செய்யுங்கள்|"
+    r"திருப்பி\s*அனுப்புங்கள்|புதுப்பிக்கவும்|மாற்றுங்கள்|செய்யுங்கள்"
+    r"))*"
+    r")\s*[.!?।]*$",
+    re.I,
+)
+
+# Safety guard: any conditional, negation, slot change, or incentive ask blocks confirm_yes
+_CONFIRM_CONDITIONAL_BLOCK = re.compile(
+    r"(?:\b(?:but|however|except|unless|instead|actually|change|wait|hold|later|maybe|"
+    r"not|no|wrong|different|discount|refund|free|morning|afternoon|evening|today|tomorrow|"
+    r"par|lekin|magar|nahi|nahin|galat|badal|baad|subah|dopahar|shaam|sham|kal|parso)\b|"
+    r"\d{5,6}|"
+    r"(?:पर|लेकिन|मगर|नहीं|गलत|बदल|बाद|सुबह|दोपहर|शाम|कल|परसों|"
+    r"ஆனால்|இல்லை|தவறு|மாற்ற|பின்னர்|காலை|மதியம்|மாலை|நாளை))",
     re.I,
 )
 
@@ -248,7 +272,7 @@ def parse_customer_turn_local(
 
     # 3. Exact confirmation / rejection ONLY when awaiting confirmation
     if current_state == "AWAITING_CONFIRMATION":
-        if _CONFIRM_YES_EXACT.match(cleaned):
+        if _CONFIRM_YES_EXACT.match(cleaned) and not _CONFIRM_CONDITIONAL_BLOCK.search(cleaned):
             return ExtractionResult(intent="confirm_yes", confidence=0.98, detected_language=lang)
         if _CONFIRM_NO_EXACT.match(cleaned):
             return ExtractionResult(intent="confirm_no", confidence=0.95, detected_language=lang)

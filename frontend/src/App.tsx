@@ -53,6 +53,7 @@ export default function App() {
   );
   const [loginInput, setLoginInput] = useState('');
   const [loginErr, setLoginErr] = useState('');
+  const [authChecking, setAuthChecking] = useState(false);
   const [tab, setTab] = useState<'queue' | 'inbox' | 'brands'>('queue');
 
   const [metrics, setMetrics] = useState<OpsMetrics | null>(null);
@@ -105,14 +106,15 @@ export default function App() {
     setListLoading(true);
     setListError(null);
     try {
-      const [me, m, list, b, unc] = await Promise.all([
-        opsApi.whoami(token),
+      // Gate data fetches on whoami so stale/invalid tokens fail once instead of firing 5x 401s
+      const me = await opsApi.whoami(token);
+      setRole(me.role);
+      const [m, list, b, unc] = await Promise.all([
         opsApi.getMetrics(token),
         opsApi.listConversations(token, { ...filters, page, per_page: PER_PAGE }),
         opsApi.listBrands(token),
         opsApi.listUncontactedNDRs(token),
       ]);
-      setRole(me.role);
       setMetrics(m);
       setItems(list.data);
       setTotal(list.total);
@@ -169,17 +171,30 @@ export default function App() {
     setFilters((f) => ({ ...f, [key]: value }));
   };
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = loginInput.trim();
     if (!cleaned) {
       setLoginErr('Enter your OPS_API_KEY or OPS_ADMIN_KEY Bearer token.');
       return;
     }
-    sessionStorage.setItem(TOKEN_STORAGE_KEY, cleaned);
-    sessionStorage.setItem(OPERATOR_STORAGE_KEY, operatorName.trim() || 'operator');
+    setAuthChecking(true);
     setLoginErr('');
-    setToken(cleaned);
+    try {
+      const me = await opsApi.whoami(cleaned);
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, cleaned);
+      sessionStorage.setItem(OPERATOR_STORAGE_KEY, operatorName.trim() || 'operator');
+      setRole(me.role);
+      setToken(cleaned);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setLoginErr('Session token rejected (401). Please sign in again.');
+      } else {
+        setLoginErr(err instanceof Error ? err.message : 'Unable to verify token');
+      }
+    } finally {
+      setAuthChecking(false);
+    }
   };
 
   const handleLogout = () => {
@@ -334,7 +349,7 @@ export default function App() {
 
   if (!token) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
+      <main className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
         <form
           onSubmit={handleLogin}
           className="w-full max-w-md bg-white border border-slate-300 rounded-lg shadow-sm p-6 space-y-4"
@@ -383,12 +398,13 @@ export default function App() {
           </div>
           <button
             type="submit"
-            className="w-full py-2 text-sm font-semibold bg-slate-900 text-white rounded hover:bg-slate-800"
+            disabled={authChecking}
+            className="w-full py-2 text-sm font-semibold bg-slate-900 text-white rounded hover:bg-slate-800 disabled:bg-slate-500"
           >
-            Open Ops Console
+            {authChecking ? 'Verifying...' : 'Open Ops Console'}
           </button>
         </form>
-      </div>
+      </main>
     );
   }
 
@@ -552,6 +568,9 @@ export default function App() {
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
                 <input
+                  id="filter-search-awb"
+                  name="q"
+                  aria-label="Search AWB"
                   type="text"
                   value={filters.q}
                   onChange={(e) => updateFilter('q', e.target.value)}
@@ -561,6 +580,8 @@ export default function App() {
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <select
+                  id="filter-status"
+                  name="status"
                   aria-label="Filter shipment status"
                   value={filters.status}
                   onChange={(e) => updateFilter('status', e.target.value)}
@@ -572,6 +593,8 @@ export default function App() {
                   <option value="RTO_CONFIRMED">RTO Confirmed</option>
                 </select>
                 <select
+                  id="filter-state"
+                  name="state"
                   aria-label="Filter resolution state"
                   value={filters.state}
                   onChange={(e) => updateFilter('state', e.target.value)}
@@ -591,6 +614,8 @@ export default function App() {
                   <option value="CLOSED_ABUSE">Closed (Abuse)</option>
                 </select>
                 <select
+                  id="filter-reason-code"
+                  name="reason_code"
                   aria-label="Filter reason code"
                   value={filters.reason_code}
                   onChange={(e) => updateFilter('reason_code', e.target.value)}
@@ -604,6 +629,8 @@ export default function App() {
                   <option value="COD_NOT_READY">COD Not Ready</option>
                 </select>
                 <select
+                  id="filter-language"
+                  name="language"
                   aria-label="Filter language"
                   value={filters.language}
                   onChange={(e) => updateFilter('language', e.target.value)}
@@ -616,6 +643,8 @@ export default function App() {
                   <option value="ta">Tamil (TA)</option>
                 </select>
                 <select
+                  id="filter-brand"
+                  name="brand"
                   aria-label="Filter brand"
                   value={filters.brand}
                   onChange={(e) => updateFilter('brand', e.target.value)}
@@ -629,6 +658,8 @@ export default function App() {
                   ))}
                 </select>
                 <select
+                  id="filter-attempt-no"
+                  name="attempt_no"
                   aria-label="Filter attempt number"
                   value={filters.attempt_no}
                   onChange={(e) => updateFilter('attempt_no', e.target.value)}
